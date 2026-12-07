@@ -282,3 +282,95 @@ button, select, .tab-btn {
   font-size: 0.85rem;
   cursor: pointer;
 }
+
+/* ==========================================
+   CONTROL DE ACCESO RBAC - PROYECTO 3
+   ========================================== */
+
+.rbac-contenedor {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 15px 20px;
+  background: var(--color-tarjeta);
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.rbac-selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rbac-selector label {
+  margin: 0;
+  font-weight: bold;
+  color: var(--color-texto);
+}
+
+.rbac-selector select {
+  width: auto;
+  min-width: 170px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  cursor: pointer;
+}
+
+.rbac-selector select:focus {
+  outline: 2px solid var(--color-primario);
+}
+
+.rbac-informacion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rbac-informacion p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+#rbac-rol {
+  font-weight: bold;
+  color: var(--color-primario-oscuro);
+}
+
+#rbac-permisos {
+  color: var(--color-texto);
+}
+
+/* Botones sin permiso */
+
+button[data-permiso]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(80%);
+}
+
+/* Adaptacion para celulares */
+
+@media (max-width: 600px) {
+
+  .rbac-contenedor {
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .rbac-selector {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .rbac-informacion {
+    text-align: center;
+  }
+
+}

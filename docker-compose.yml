@@ -43,6 +43,11 @@ services:
 
   frontend:
     build: ./frontend
+  
+   ##lo nuevo de parte 3
+  logico:
+    build: ./logico
+    init: true 
 
   proxy:
     image: nginx:1.27-alpine
@@ -50,7 +55,7 @@ services:
       - ./proxy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
       - "8080:80"   # única entrada; para probar en local: http://localhost:8080
-    depends_on: [frontend, backend, funcional]
+    depends_on: [frontend, backend, funcional, logico]
 
   tunel:
     image: cloudflare/cloudflared:latest

@@ -193,6 +193,12 @@ function mostrarMensaje(texto, tipo) {
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
+
+  if (!tienePermiso("registrar")) {
+    mostrarMensaje("No tienes permiso para registrar perritos", "error");
+    return;
+  }
+
   mostrarMensaje("", "");
 
   const nombre = document.getElementById("nombre").value.trim();
@@ -231,7 +237,8 @@ form.addEventListener("submit", async (e) => {
   datos.append("foto", archivoFoto);
 
   try {
-    document.getElementById("btn-guardar").disabled = true;
+    document.getElementById("btn-guardar").dataset.enviando = "true";
+aplicarPermisos();
     const res = await fetch(`${API_URL}/api/perritos`, { method: "POST", body: datos });
     const data = await res.json();
 
@@ -255,7 +262,8 @@ form.addEventListener("submit", async (e) => {
     console.error(err);
     mostrarMensaje("No se pudo conectar con el servidor", "error");
   } finally {
-    document.getElementById("btn-guardar").disabled = false;
+   delete document.getElementById("btn-guardar").dataset.enviando;
+aplicarPermisos();
   }
 });
 
@@ -389,7 +397,12 @@ document.getElementById("btn-ver-lista").addEventListener("click", () => {
 // Boton de prueba: reenviar la ultima peticion identica (idempotencia)
 // ==========================================================
 document.getElementById("btn-reenviar-prueba").addEventListener("click", async () => {
-  if (!ultimoEnvio) return;
+  if (!tienePermiso("registrar")) {
+  alert("No tienes permiso para reenviar registros");
+  return;
+}
+
+if (!ultimoEnvio) return;
   try {
     const res = await fetch(`${API_URL}/api/perritos`, { method: "POST", body: ultimoEnvio });
     const data = await res.json();
