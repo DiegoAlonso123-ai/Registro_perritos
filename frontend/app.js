@@ -311,65 +311,187 @@ async function cargarMapaGeneral() {
 // ==========================================================
 async function cargarLista() {
   const contenedor = document.getElementById("lista-perritos");
+
   contenedor.innerHTML = "<p>Cargando...</p>";
 
   try {
-    const perritos = await fetch(`${API_URL}/api/perritos`).then((r) => r.json());
+    const respuesta = await fetch(`${API_URL}/api/perritos`);
+
+    if (!respuesta.ok) {
+      throw new Error("Error al consultar los perritos");
+    }
+
+    const perritos = await respuesta.json();
 
     if (perritos.length === 0) {
-      contenedor.innerHTML = "<p>Todavia no hay perritos registrados.</p>";
+      contenedor.innerHTML =
+        "<p>Todavía no hay perritos registrados.</p>";
       return;
     }
 
     contenedor.innerHTML = "";
+
     perritos.forEach((perrito) => {
+
       const tarjeta = document.createElement("div");
       tarjeta.className = "tarjeta-perrito";
+
       tarjeta.innerHTML = `
-        <img src="${API_URL}/api/imagenes/${perrito.foto_filename}" alt="${perrito.nombre}" />
+        <img class="foto-perrito" alt="" />
+
         <div class="info">
-          <h3>${perrito.nombre}</h3>
-          <p>${perrito.color_principal}</p>
+          <h3></h3>
+          <p></p>
+
+          <div class="acciones-perrito">
+
+            <button type="button"
+                    class="btn-editar"
+                    data-permiso="editar"
+                    disabled>
+              Editar
+            </button>
+
+            <button type="button"
+                    class="btn-eliminar"
+                    data-permiso="borrar"
+                    disabled>
+              Eliminar
+            </button>
+
+          </div>
         </div>
       `;
-      tarjeta.addEventListener("click", () => abrirDetalle(perrito.id));
+
+      // Informacion del perrito
+      const imagen = tarjeta.querySelector(".foto-perrito");
+
+      imagen.src =
+        `${API_URL}/api/imagenes/${encodeURIComponent(perrito.foto_filename)}`;
+
+      imagen.alt = perrito.nombre;
+
+      tarjeta.querySelector("h3").textContent = perrito.nombre;
+
+      tarjeta.querySelector("p").textContent =
+        perrito.color_principal;
+
+      // Abrir detalle al seleccionar la tarjeta
+      tarjeta.addEventListener("click", (e) => {
+        if (e.target.closest(".acciones-perrito")) return;
+
+        abrirDetalle(perrito.id);
+      });
+
+      // Boton editar
+      tarjeta.querySelector(".btn-editar")
+        .addEventListener("click", (e) => {
+          e.stopPropagation();
+
+          if (!tienePermiso("editar")) return;
+
+          abrirEdicion(perrito.id);
+        });
+
+      // Boton eliminar
+      tarjeta.querySelector(".btn-eliminar")
+        .addEventListener("click", (e) => {
+          e.stopPropagation();
+
+          if (!tienePermiso("borrar")) return;
+
+          abrirEliminacion(perrito.id, perrito.nombre);
+        });
+
       contenedor.appendChild(tarjeta);
     });
+
+    // Aplicar permisos obtenidos desde Prolog
+    aplicarPermisos();
+
   } catch (err) {
     console.error(err);
-    contenedor.innerHTML = "<p>Error al cargar los perritos.</p>";
+
+    contenedor.innerHTML =
+      "<p>Error al cargar los perritos.</p>";
   }
 }
+
+// ==========================================================
+// Detalle de perrito
+// ==========================================================
 
 const modal = document.getElementById("modal-detalle");
 
 async function abrirDetalle(id) {
   try {
-    const perrito = await fetch(`${API_URL}/api/perritos/${id}`).then((r) => r.json());
+    const respuesta = await fetch(
+      `${API_URL}/api/perritos/${id}`
+    );
+
+    if (!respuesta.ok) {
+      throw new Error("No se pudo consultar el perrito");
+    }
+
+    const perrito = await respuesta.json();
+
     const coloresExtra = perrito.colores_adicionales.length
       ? perrito.colores_adicionales.join(", ")
       : "Ninguno";
 
-    document.getElementById("detalle-cuerpo").innerHTML = `
-      <img src="${API_URL}/api/imagenes/${perrito.foto_filename}" alt="${perrito.nombre}" />
-      <h2>${perrito.nombre}</h2>
-      <p><strong>Raza:</strong> ${perrito.raza || "Sin especificar"}</p>
-      <p><strong>Color principal:</strong> ${perrito.color_principal}</p>
-      <p><strong>Colores adicionales:</strong> ${coloresExtra}</p>
-      <p><strong>Registrado:</strong> ${new Date(perrito.fecha_registro).toLocaleString()}</p>
-      <p><strong>Ubicacion:</strong> ${Number(perrito.ubicacion_lat).toFixed(5)}, ${Number(perrito.ubicacion_lng).toFixed(5)}</p>
-    `;
+    const cuerpo = document.getElementById("detalle-cuerpo");
+
+    cuerpo.replaceChildren();
+
+    const imagen = document.createElement("img");
+
+    imagen.src =
+      `${API_URL}/api/imagenes/${encodeURIComponent(perrito.foto_filename)}`;
+
+    imagen.alt = perrito.nombre;
+
+    const titulo = document.createElement("h2");
+    titulo.textContent = perrito.nombre;
+
+    cuerpo.append(imagen, titulo);
+
+    const datos = [
+      ["Raza", perrito.raza || "Sin especificar"],
+      ["Color principal", perrito.color_principal],
+      ["Colores adicionales", coloresExtra],
+      ["Registrado", new Date(perrito.fecha_registro).toLocaleString()],
+      ["Ubicación",
+        `${Number(perrito.ubicacion_lat).toFixed(5)}, ` +
+        `${Number(perrito.ubicacion_lng).toFixed(5)}`]
+    ];
+
+    datos.forEach(([etiqueta, valor]) => {
+      const parrafo = document.createElement("p");
+      const negrita = document.createElement("strong");
+
+      negrita.textContent = etiqueta + ": ";
+
+      parrafo.append(negrita, String(valor));
+      cuerpo.appendChild(parrafo);
+    });
+
     modal.classList.remove("oculto");
+
   } catch (err) {
     console.error(err);
+    alert("Error al consultar el perrito");
   }
 }
 
-document.getElementById("cerrar-modal").addEventListener("click", () => {
-  modal.classList.add("oculto");
-});
+document.getElementById("cerrar-modal")
+  .addEventListener("click", () => {
+    modal.classList.add("oculto");
+  });
+
 modal.addEventListener("click", (e) => {
-  if (e.target === modal) modal.classList.add("oculto");
+  if (e.target === modal) {
+    modal.classList.add("oculto");
+  }
 });
 
 // ==========================================================

@@ -198,11 +198,107 @@
     </div>
   </div>
 
+  <!-- ==========================================
+     MODAL EDITAR PERRITO
+     ========================================== -->
+
+<dialog id="modal-editar" class="modal-edicion">
+
+  <h2>Editar perrito</h2>
+
+  <form id="form-editar">
+
+    <input type="hidden" id="editar-id">
+
+    <label>
+      Nombre
+      <input type="text" id="editar-nombre"
+             maxlength="100" required>
+    </label>
+
+    <label>
+      Raza
+      <select id="editar-raza">
+        <option value="">Sin especificar</option>
+      </select>
+    </label>
+
+    <label>
+      Color principal
+      <select id="editar-color" required>
+        <option value="">Selecciona un color</option>
+      </select>
+    </label>
+
+    <label>
+      Colores adicionales (máximo 2)
+      <select id="editar-colores-adicionales"
+              multiple>
+      </select>
+    </label>
+
+    <p id="editar-mensaje" class="mensaje error"
+       role="alert"></p>
+
+    <div class="acciones-edicion">
+
+      <button type="submit"
+              id="btn-guardar-edicion"
+              data-permiso="editar">
+        Guardar cambios
+      </button>
+
+      <button type="button"
+              id="btn-cancelar-edicion">
+        Cancelar
+      </button>
+
+    </div>
+
+  </form>
+
+</dialog>
+
+<!-- ==========================================
+     MODAL CONFIRMAR ELIMINACION
+     ========================================== -->
+
+<dialog id="modal-eliminar" class="modal-edicion">
+
+  <h2>Eliminar perrito</h2>
+
+  <p id="eliminar-pregunta"></p>
+
+  <p class="advertencia-eliminar">
+    Esta acción eliminará permanentemente el registro.
+  </p>
+
+  <p id="eliminar-mensaje" class="mensaje error"
+     role="alert"></p>
+
+  <div class="acciones-edicion">
+
+    <button type="button"
+            id="btn-confirmar-eliminar"
+            data-permiso="borrar">
+      Sí, eliminar
+    </button>
+
+    <button type="button"
+            id="btn-cancelar-eliminar">
+      Cancelar
+    </button>
+
+  </div>
+
+</dialog>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="app.js"></script>
   <script src="estadisticas.js"></script>
   <script src="perdidos.js"></script>
   <script src="zonas.js"></script>
   <script src="rbac.js"></script>
+  <script src="gestion.js"></script>
 </body>
 </html>

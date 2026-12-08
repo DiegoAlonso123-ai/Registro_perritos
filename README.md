@@ -6,6 +6,8 @@ Aplicación para registrar perritos de la calle: foto, nombre, raza, colores y u
 - URL pública durante la demostración: La URL cambia cada que se levanta en docker 
   (la URL cambia cada vez que se reinicia el túnel; ver la sección 3.5)
 
+> **Proyecto 3 · Permisos con SWI-Prolog.** Esta versión conserva el registro de avistamientos y las funciones de Elixir. Agrega selección de usuario, permisos por rol, edición y eliminación. Consulta la [instalación con Docker](#3-cómo-levantarla-con-docker) y la [demostración de los cuatro roles](#10-proyecto-3-y-permisos).
+
 ## Contenido
 
 1. [Integrantes y funcionalidades](#1-integrantes-y-funcionalidades)
@@ -17,6 +19,7 @@ Aplicación para registrar perritos de la calle: foto, nombre, raza, colores y u
 7. [Trabajo en equipo con Git](#7-trabajo-en-equipo-con-git)
 8. [Problemas comunes](#8-problemas-comunes)
 9. [Estructura del repositorio](#9-estructura-del-repositorio)
+10. [Proyecto 3 y permisos](#10-proyecto-3-y-permisos)
 
 ## 1. Integrantes y funcionalidades
 
@@ -75,6 +78,8 @@ docker compose version
 git --version
 ```
 
+**Requisito del P3.** Docker descarga la imagen `swipl:stable` al construir el servicio `logico`. No necesitas instalar SWI-Prolog en Windows, macOS o Linux. La extensión de VS Code es opcional. La primera construcción requiere conexión a internet. La comprobación de la versión se hace después del arranque, en el paso 4.
+
 ### 3.2 Paso a paso, desde un clon limpio
 
 **1. Clonar el repositorio**
@@ -85,6 +90,8 @@ cd Registro_perritos
 ```
 
 **2. Crear el archivo de configuración `.env`**
+
+> Si ya tienes un `.env` configurado, consérvalo y pasa al paso 3. Los comandos de copia son para una instalación nueva.
 
 Windows (PowerShell):
 
@@ -106,6 +113,21 @@ MYSQL_ROOT_PASSWORD=mi_contrasena
 
 El archivo `.env` no se sube a Git. El que sí se sube es `.env.example`, sin contraseñas reales.
 
+**3A. Solo en local, sin iniciar Cloudflare**
+
+Elige esta opción o el arranque completo del paso 3. Desde la carpeta que contiene `docker-compose.yml`, ejecuta:
+
+```powershell
+docker compose up -d --build proxy
+docker compose ps
+```
+
+Se inician seis servicios, incluido Prolog. Si el túnel quedó activo de una sesión anterior, detenlo con `docker compose stop tunel`. Continúa en el paso 4 y omite el paso 5. Para detener la aplicación en este modo, basta con `docker compose down`.
+
+**3B. En local y por Cloudflare**
+
+El comando del paso 3 inicia también `tunel`. Mantén esa terminal abierta y usa otra para los pasos 4 y 5. Comparte únicamente datos de prueba. El selector del P3 permite elegir cualquier rol sin contraseña y los permisos se aplican en la interfaz. Para retirar el acceso por el túnel y mantener la aplicación local, ejecuta `docker compose stop tunel`.
+
 **3. Levantar todo**
 
 ```bash
@@ -120,6 +142,19 @@ funcional-1 | Running Perritos.Router with Bandit ... at 0.0.0.0:4000 (http)
 ```
 
 **4. Abrir la app en local**
+
+**Comprobar SWI-Prolog en cualquiera de los dos modos**
+
+```powershell
+docker compose ps logico
+docker compose exec logico swipl --version
+```
+
+El servicio debe aparecer en ejecución y el segundo comando debe mostrar la versión de SWI-Prolog. En la prueba del equipo apareció `SWI-Prolog version 11.0.1 for x86_64-linux`. La versión puede variar. Si PowerShell no reconoce `swipl` fuera de Docker, usa el comando anterior dentro de `logico`.
+
+Abre [la lista de usuarios](http://localhost:8080/rbac/usuarios). Si recibes los cuatro usuarios en JSON, Nginx ya se comunica con Prolog. Si falla, consulta `docker compose logs logico proxy`.
+
+**Vista inicial del P3.** Con Pedro seleccionado se abre **Lista** y **Registrar** queda bloqueado. Selecciona a Luis para ver el formulario descrito en el P2.
 
 Abre **http://localhost:8080** en el navegador. Debe verse el formulario, y en las pestañas Mapa y Lista deben aparecer los perritos de muestra con su foto. Para comprobar el servicio Elixir, en otra terminal:
 
@@ -166,6 +201,8 @@ curl -s http://localhost:8080/api/avistamientos
 
 (Debe traer más de 100 elementos.)
 
+> **Conservación de datos.** La sección 3.4 describe un reinicio destructivo y solo se usa para descartar datos. Para resolver un cambio accidental de contraseña, recupera el valor original de `MYSQL_ROOT_PASSWORD` antes de considerar un reinicio. Para un arranque normal, usa el paso 3A o 3B.
+
 ### 3.4 Volver a empezar de cero
 
 ```bash
@@ -181,55 +218,47 @@ Este túnel rápido de Cloudflare no necesita cuenta, pero **la URL cambia cada 
 
 ## 4. Arquitectura
 
-```
-visitante ──▶ https://….trycloudflare.com
-                         │
-                         ▼
-                 túnel (cloudflared)
-                         │
-                         ▼
-                 proxy (nginx) :80  ──── publicado como localhost:8080
-        ┌────────────────┼──────────────────┐
-        │ /              │ /api/            │ /f/
-        ▼                ▼                  ▼
-  frontend (nginx)   backend (Node)    funcional (Elixir)
-  HTML, CSS y JS     API REST del P1   ┌────────────────────────┐
-                           │           │ CÁSCARA: rutas HTTP,    │
-                           │           │ lectura de datos, JSON  │
-                           │           │ ┌────────────────────┐  │
-                           │           │ │ NÚCLEO PURO        │  │
-                           │           │ │ datos entran,      │  │
-                           │           │ │ datos salen        │  │
-                           │           │ └────────────────────┘  │
-                           │           └───────────┬────────────┘
-                           ▼                       │ GET /api/avistamientos
-                    base de datos (MySQL) ◀────────┘ (pasa por el backend)
+Hay dos formas de llegar al mismo proxy Nginx. En la computadora se entra por [localhost:8080](http://localhost:8080). Desde internet, el túnel opcional de Cloudflare dirige las solicitudes al mismo proxy. En ambos casos el navegador consulta los permisos de Prolog por HTTP.
+
+```mermaid
+flowchart TD
+    A["Navegador local"] -->|localhost:8080| P["Proxy Nginx"]
+    B["Navegador remoto"] -->|HTTPS| T["Túnel de Cloudflare"]
+    T --> P
+    P -->|/| C["Frontend"]
+    P -->|/rbac/| D["SWI-Prolog"]
+    P -->|/f/| E["Elixir"]
+    P -->|/api/| F["Node.js y Express"]
+    E -->|GET /api/avistamientos| F
+    F --> G["MySQL"]
+    F --> H["Volumen de imágenes"]
 ```
 
 ### 4.1 Los contenedores
 
-Son **6** (más `herramientas`, que solo se usa a demanda para correr `mix` y no arranca con `docker compose up`).
+La ejecución local usa seis servicios. El túnel y el contenedor de herramientas tienen usos independientes.
 
-| Servicio | Imagen | Qué hace |
+| Servicio | Puerto interno | Responsabilidad |
 |---|---|---|
-| `db` | `mysql:8.0` | Base de datos del P1; ejecuta los scripts de `database/` la primera vez |
-| `backend` | `node:20-alpine` | API REST del P1 y endpoint `/api/avistamientos` |
-| `funcional` | `elixir:1.18-alpine` (release en dos etapas) | Las tres funcionalidades nuevas, en Elixir |
-| `frontend` | `nginx:1.27-alpine` | Sirve el HTML, CSS y JS |
-| `proxy` | `nginx:1.27-alpine` | Única entrada: reparte las peticiones por ruta |
-| `tunel` | `cloudflare/cloudflared` | Publica el proxy en internet con `https` |
+| `proxy` | 80 | Publica el puerto 8080 del equipo y distribuye las peticiones. |
+| `frontend` | 80 | Sirve HTML, CSS y JavaScript. |
+| `backend` | 3000 | Gestiona registros, catálogos, avistamientos e imágenes. |
+| `db` | 3306 | Guarda los registros en MySQL 8.0. |
+| `funcional` | 4000 | Calcula estadísticas, perdidos y zonas en Elixir. |
+| `logico` | 8000 | Resuelve roles y permisos en SWI-Prolog. |
+| `tunel` | — | Conecta Cloudflare con el proxy cuando se inicia. |
+| `herramientas` | — | Ejecuta comandos Mix y pruebas bajo demanda. |
 
-Solo el `proxy` publica un puerto (8080). La base de datos **no** se expone.
+### 4.2 Rutas de Nginx
 
-### 4.2 Cómo reparte el proxy (`proxy/nginx.conf`)
-
-| Ruta | Va a | Nota |
+| Prefijo | Destino interno | Ejemplo |
 |---|---|---|
-| `/api/...` | `backend:3000` | Conserva el prefijo `/api`, porque las rutas del backend ya lo llevan |
-| `/f/...` | `funcional:4000` | Conserva el prefijo `/f`; así se escriben las rutas del router de Elixir |
-| `/` | `frontend:80` | El resto, la interfaz |
+| `/api/` | `backend:3000` | `/api/perritos` |
+| `/f/` | `funcional:4000` | `/f/zonas?metros=500` |
+| `/rbac/` | `logico:8000` | `/rbac/permisos?usuario=ana` |
+| `/` | `frontend:80` | `/index.html` |
 
-El frontend llama a todo con **rutas relativas** (`/api/...`, `/f/...`), nunca con `localhost`.
+Nginx conserva los prefijos. Desde el navegador, las consultas a Prolog pasan por el puerto 8080 del proxy. El puerto 8000 queda dentro de Docker.
 
 ### 4.3 Núcleo y cáscara en Elixir
 
@@ -419,22 +448,31 @@ npm run prueba:doble-envio
 
 ```
 Registro_perritos/
-├── docker-compose.yml        # db, backend, funcional, frontend, proxy, tunel y herramientas
+├── docker-compose.yml        # db, backend, funcional, logico, frontend, proxy, tunel y herramientas
 ├── .env.example              # variables que hay que definir (copiar a .env)
 ├── proxy/
-│   └── nginx.conf            # reparte /, /api/ y /f/
+│   └── nginx.conf            # reparte /, /api/, /f/ y /rbac/
 ├── backend/                  # API REST del P1 (Node.js + Express)
 │   ├── Dockerfile
 │   ├── server.js
 │   ├── db.js
 │   ├── imagenes.js
-│   └── routes/               # perritos.js, catalogos.js, avistamientos.js
+│   └── routes/
+│       ├── perritos.js       # consulta, registro, edición y eliminación
+│       ├── catalogos.js
+│       └── avistamientos.js
 ├── frontend/                 # interfaz (HTML, CSS y JS puro)
 │   ├── Dockerfile
 │   ├── index.html, app.js, style.css
 │   ├── estadisticas.js / .css
 │   ├── perdidos.js / .css
-│   └── zonas.js / .css
+│   ├── zonas.js / .css
+│   ├── rbac.js               # consulta permisos y habilita los botones
+│   └── gestion.js            # edición y eliminación desde la lista
+├── logico/                   # servicio SWI-Prolog del P3
+│   ├── Dockerfile            # inicia web.pl en el contenedor
+│   ├── rbac.pl               # usuarios, roles, permisos y herencia
+│   └── web.pl                # consultas HTTP del RBAC en el puerto 8000
 ├── funcional/                # servicio Elixir del P2
 │   ├── Dockerfile            # dos etapas, con mix release
 │   ├── mix.exs, mix.lock
@@ -448,4 +486,69 @@ Registro_perritos/
 │   └── diagrama-entidad-relacion.png
 ├── capturas/                 # capturas de pantalla del P1
 └── README.md
+```
+
+## 10. Proyecto 3 y permisos
+
+### 10.1. Usuarios y roles
+
+Cada rol hereda los permisos del nivel anterior. Por ejemplo, Ana puede editar por ser moderadora, registrar por herencia del rol usuario y consultar por herencia del rol visitante.
+
+| Usuario | Rol | Ver | Registrar | Editar | Borrar |
+|---|---|:---:|:---:|:---:|:---:|
+| pedro | visitante | Sí | No | No | No |
+| luis | usuario | Sí | Sí | No | No |
+| ana | moderador | Sí | Sí | Sí | No |
+| dora | admin | Sí | Sí | Sí | Sí |
+
+### 10.2. Integración 1 — La página consulta a Prolog por HTTP
+
+En `logico/rbac.pl` definimos los usuarios, los roles y los permisos. La regla `tiene/2` busca los permisos directos y recorre la jerarquía de roles. La regla `puede/2` consulta el rol de cada usuario y determina qué acciones puede realizar.
+
+Al abrir la página, `frontend/rbac.js` consulta `/rbac/usuarios` para llenar el selector **Entrar como**. Al cambiar de usuario, solicita sus permisos, por ejemplo, mediante `/rbac/permisos?usuario=ana`. Nginx dirige estas peticiones al servicio `logico`, donde `web.pl` responde en formato JSON.
+
+JavaScript compara los permisos recibidos con el atributo `data-permiso` de cada botón. En **Lista**, los botones **Editar** y **Eliminar** permanecen visibles para todos y se deshabilitan cuando falta el permiso correspondiente.
+
+El selector identifica al usuario sin contraseña. En esta integración, las restricciones se aplican en el navegador. Las peticiones directas a la API no pasan por esta validación.
+
+### 10.3. Consultas HTTP de Prolog
+
+| Petición de ejemplo | Resultado esperado |
+|---|---|
+| `GET /rbac/usuarios` | Lista de usuarios y roles |
+| `GET /rbac/permisos?usuario=ana` | Permisos de Ana: editar, registrar y ver |
+| `GET /rbac/puede?usuario=dora&permiso=borrar` | HTTP 200 · `permitido` |
+| `GET /rbac/puede?usuario=luis&permiso=borrar` | HTTP 403 · `prohibido` |
+| `GET /rbac/puede?usuario=juan&permiso=ver` | HTTP 401 · `no_identificado` |
+
+La interfaz usa las dos primeras rutas. La tercera permite comprobar una decisión individual. Por ejemplo, en PowerShell:
+
+```powershell
+curl.exe -i "http://localhost:8080/rbac/puede?usuario=luis&permiso=borrar"
+```
+
+Las operaciones de escritura se envían al backend mediante `POST /api/perritos`, `PUT /api/perritos/:id` y `DELETE /api/perritos/:id`. Las respuestas de autorización de la tabla corresponden a Prolog.
+
+### 10.4. Cómo probar los cuatro roles
+
+Usa una de las modalidades de la sección 3.2. En local abre [http://localhost:8080](http://localhost:8080). Con Cloudflare abre la URL HTTPS vigente del paso 5. En ambos casos, cambia de usuario en **Entrar como** y realiza la prueba con un registro creado para la demostración.
+
+1. **pedro**. Abre **Lista**. Puedes consultar los detalles de un perrito. Comprueba que **Registrar**, **Editar** y **Eliminar** estén deshabilitados.
+2. **luis**. Registra un perrito llamado `Prueba RBAC` con una foto y una ubicación de prueba. En **Lista**, verifica que aparezca y que **Editar** y **Eliminar** sigan bloqueados.
+3. **ana**. Edita ese registro, cambia el nombre a `Prueba RBAC editada` y guarda. Comprueba que la lista muestre el cambio y que **Eliminar** siga bloqueado.
+4. **dora**. Pulsa **Eliminar** en el registro de prueba. Primero cancela y comprueba que siga en la lista. Después repite la operación y confirma. El registro se elimina permanentemente de MySQL y desaparece de la lista.
+
+Para comprobar la herencia directamente en Prolog, abre una consola dentro del contenedor:
+
+```powershell
+docker compose exec logico swipl rbac.pl
+```
+
+Ejecuta las consultas una por una:
+
+```prolog
+puede(luis, borrar).                 % false
+findall(P, puede(ana, P), Lista).    % Lista = [editar, registrar, ver]
+decision(juan, ver, D).              % D = no_identificado
+halt.
 ```

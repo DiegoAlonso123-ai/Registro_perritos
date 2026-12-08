@@ -28,8 +28,9 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const [filas] = await pool.query(`
-      SELECT p.id, p.nombre, r.nombre AS raza, c.nombre AS color_principal,
-             p.ubicacion_lat, p.ubicacion_lng, p.foto_filename, p.fecha_registro
+     SELECT p.id, p.nombre, p.raza_id, p.color_principal_id,
+       r.nombre AS raza, c.nombre AS color_principal,
+       p.ubicacion_lat, p.ubicacion_lng, p.foto_filename, p.fecha_registro
       FROM perritos p
       LEFT JOIN razas r ON p.raza_id = r.id
       JOIN colores c ON p.color_principal_id = c.id
@@ -39,7 +40,7 @@ router.get('/:id', async (req, res) => {
     if (filas.length === 0) return res.status(404).json({ error: 'Perrito no encontrado' });
 
     const [coloresAdicionales] = await pool.query(`
-      SELECT c.nombre
+      SELECT c.id, c.nombre
       FROM perrito_colores_adicionales pca
       JOIN colores c ON pca.color_id = c.id
       WHERE pca.perrito_id = ?
@@ -49,7 +50,11 @@ router.get('/:id', async (req, res) => {
     // sin mutar el resultado original y sin ciclos explicitos
     const nombresColores = coloresAdicionales.map((fila) => fila.nombre);
 
-    res.json({ ...filas[0], colores_adicionales: nombresColores });
+   res.json({
+  ...filas[0],
+  colores_adicionales: nombresColores,
+  colores_adicionales_ids: coloresAdicionales.map((fila) => fila.id)
+});
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'No se pudo consultar el perrito' });
@@ -165,6 +170,194 @@ router.get('/estadisticas/colores', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'No se pudo calcular la estadistica' });
+  }
+});
+
+// ==========================================================
+// PUT /api/perritos/:id -> Editar un perrito
+// ==========================================================
+
+router.put('/:id', async (req, res) => {
+  let conexion;
+
+  try {
+    const id = Number(req.params.id);
+
+    const {
+      nombre,
+      raza_id,
+      color_principal_id,
+      colores_adicionales = []
+    } = req.body || {};
+
+    // Validar identificador
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        error: 'Identificador invalido'
+      });
+    }
+
+    // Validar nombre
+    if (typeof nombre !== 'string' ||
+        !nombre.trim() ||
+        nombre.trim().length > 100) {
+      return res.status(400).json({
+        error: 'El nombre debe tener entre 1 y 100 caracteres'
+      });
+    }
+
+    // Validar raza y color principal
+    const raza = raza_id == null || raza_id === ''
+      ? null
+      : Number(raza_id);
+
+    const colorPrincipal = Number(color_principal_id);
+
+    if (raza !== null && (!Number.isInteger(raza) || raza <= 0)) {
+      return res.status(400).json({
+        error: 'Raza invalida'
+      });
+    }
+
+    if (!Number.isInteger(colorPrincipal) || colorPrincipal <= 0) {
+      return res.status(400).json({
+        error: 'Color principal invalido'
+      });
+    }
+
+    // Validar colores adicionales
+    if (!Array.isArray(colores_adicionales) ||
+        colores_adicionales.length > 2) {
+      return res.status(400).json({
+        error: 'Maximo 2 colores adicionales'
+      });
+    }
+
+    const coloresExtra = colores_adicionales.map(Number);
+
+    if (coloresExtra.some(c => !Number.isInteger(c) || c <= 0)) {
+      return res.status(400).json({
+        error: 'Color adicional invalido'
+      });
+    }
+
+    if (coloresExtra.includes(colorPrincipal)) {
+      return res.status(400).json({
+        error: 'No puedes repetir el color principal'
+      });
+    }
+
+    if (new Set(coloresExtra).size !== coloresExtra.length) {
+      return res.status(400).json({
+        error: 'No puedes repetir colores adicionales'
+      });
+    }
+
+    // Iniciar transaccion
+    conexion = await pool.getConnection();
+    await conexion.beginTransaction();
+
+    // Comprobar que existe el perrito
+    const [existente] = await conexion.query(
+      'SELECT id FROM perritos WHERE id = ? FOR UPDATE',
+      [id]
+    );
+
+    if (existente.length === 0) {
+      await conexion.rollback();
+
+      return res.status(404).json({
+        error: 'Perrito no encontrado'
+      });
+    }
+
+    // Actualizar informacion principal
+    await conexion.query(
+      `UPDATE perritos
+       SET nombre = ?, raza_id = ?, color_principal_id = ?
+       WHERE id = ?`,
+      [nombre.trim(), raza, colorPrincipal, id]
+    );
+
+    // Retirar relaciones anteriores de colores adicionales
+    await conexion.query(
+      'DELETE FROM perrito_colores_adicionales WHERE perrito_id = ?',
+      [id]
+    );
+
+    // Guardar nuevos colores adicionales
+    for (const colorId of coloresExtra) {
+      await conexion.query(
+        `INSERT INTO perrito_colores_adicionales
+         (perrito_id, color_id) VALUES (?, ?)`,
+        [id, colorId]
+      );
+    }
+
+    // Confirmar cambios
+    await conexion.commit();
+
+    res.json({
+      mensaje: 'Perrito actualizado correctamente',
+      id: id
+    });
+
+  } catch (err) {
+    if (conexion) await conexion.rollback();
+
+    console.error(err);
+
+    if (err.code === 'ER_NO_REFERENCED_ROW_2') {
+      return res.status(400).json({
+        error: 'La raza o el color seleccionado no existe'
+      });
+    }
+
+    res.status(500).json({
+      error: 'Error al actualizar el perrito'
+    });
+
+  } finally {
+    if (conexion) conexion.release();
+  }
+});
+
+// ==========================================================
+// DELETE /api/perritos/:id -> Eliminar un perrito
+// ==========================================================
+
+router.delete('/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        error: 'Identificador invalido'
+      });
+    }
+
+    const [resultado] = await pool.query(
+      'DELETE FROM perritos WHERE id = ?',
+      [id]
+    );
+
+    if (resultado.affectedRows === 0) {
+      return res.status(404).json({
+        error: 'Perrito no encontrado'
+      });
+    }
+
+    res.json({
+      mensaje: 'Perrito eliminado correctamente',
+      id: id
+    });
+
+  } catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      error: 'Error al eliminar el perrito'
+    });
   }
 });
 
